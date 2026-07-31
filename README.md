@@ -14,7 +14,7 @@ process.
 Not on PyPI — install from GitHub:
 
 ```sh
-uv add git+https://github.com/YOUR_USER/secenv
+uv add git+https://github.com/rk012/secenv
 ```
 
 ## Usage
