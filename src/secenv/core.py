@@ -68,10 +68,7 @@ def load_dotenv(path: str | os.PathLike[str] = ".env") -> bool:
     dirty = False
 
     if path.exists():
-        try:
-            text = path.read_bytes().decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise SecenvError(f"{path} is not valid UTF-8; refusing to load") from exc
+        text = _read_text(path)
         if text.startswith(_MAGIC):
             plaintext, passphrase = _decrypt(text, path)
             # Our own payloads always hold literal values, so ${VAR}
@@ -98,6 +95,44 @@ def load_dotenv(path: str | os.PathLike[str] = ".env") -> bool:
         if key not in os.environ:
             os.environ[key] = value
     return bool(values)
+
+
+def encrypt_file(path: str | os.PathLike[str]) -> None:
+    """Encrypt a plaintext dotenv file in place.
+
+    Prompts for a new passphrase (or uses SECENV_PASSPHRASE). Applies the same
+    semantics as the automatic migration in load_dotenv(): values are parsed
+    with full dotenv rules (including ${VAR} interpolation), then re-serialized
+    literally — comments are not preserved.
+    """
+    path = Path(path)
+    if not path.exists():
+        raise SecenvError(f"{path} does not exist")
+    text = _read_text(path)
+    if text.startswith(_MAGIC):
+        raise SecenvError(f"{path} is already encrypted")
+    parsed = dotenv_values(stream=io.StringIO(text))
+    values = {k: v for k, v in parsed.items() if v is not None}
+    _write_encrypted(path, values, _new_passphrase(path))
+
+
+def decrypt_file(path: str | os.PathLike[str]) -> str:
+    """Decrypt an encrypted dotenv file and return its plaintext payload."""
+    path = Path(path)
+    if not path.exists():
+        raise SecenvError(f"{path} does not exist")
+    text = _read_text(path)
+    if not text.startswith(_MAGIC):
+        raise SecenvError(f"{path} is not an encrypted secenv file")
+    plaintext, _ = _decrypt(text, path)
+    return plaintext
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SecenvError(f"{path} is not valid UTF-8; refusing to load") from exc
 
 
 def _derive_key(passphrase: str, salt: bytes) -> bytes:

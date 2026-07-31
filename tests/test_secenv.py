@@ -4,7 +4,7 @@ import stat
 import pytest
 
 import secenv
-from secenv import core
+from secenv import cli, core
 
 PW = "correct horse"
 
@@ -222,3 +222,53 @@ def test_no_file_nothing_required(tmp_path, monkeypatch):
     no_prompts(monkeypatch)
     assert secenv.load_dotenv(tmp_path / ".env") is False
     assert not (tmp_path / ".env").exists()
+
+
+def test_cli_encrypt_in_place(tmp_path, monkeypatch, capsys):
+    path = tmp_path / ".env"
+    path.write_text('SE_FOO=bar\nSE_QUOTED="a b"\n')
+    Prompter(monkeypatch, passphrases=[PW, PW])
+
+    assert cli.main(["encrypt", str(path)]) == 0
+    assert path.read_text().startswith(core._MAGIC)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+    monkeypatch.setenv("SECENV_PASSPHRASE", PW)
+    plaintext = secenv.decrypt_file(path)
+    assert "SE_FOO=bar" in plaintext
+    assert 'SE_QUOTED="a b"' in plaintext
+
+
+def test_cli_encrypt_already_encrypted(tmp_path, monkeypatch, capsys):
+    path = tmp_path / ".env"
+    make_encrypted(path, {"A": "1"})
+    no_prompts(monkeypatch)
+
+    assert cli.main(["encrypt", str(path)]) == 1
+    assert "already encrypted" in capsys.readouterr().err
+
+
+def test_cli_decrypt_to_stdout(tmp_path, monkeypatch, capsys):
+    path = tmp_path / ".env"
+    make_encrypted(path, {"SE_FOO": "bar"})
+    monkeypatch.setenv("SECENV_PASSPHRASE", PW)
+    no_prompts(monkeypatch)
+
+    assert cli.main(["decrypt", str(path)]) == 0
+    assert "SE_FOO=bar" in capsys.readouterr().out
+
+
+def test_cli_decrypt_plaintext_errors(tmp_path, monkeypatch, capsys):
+    path = tmp_path / ".env"
+    path.write_text("SE_FOO=bar\n")
+    no_prompts(monkeypatch)
+
+    assert cli.main(["decrypt", str(path)]) == 1
+    assert "not an encrypted secenv file" in capsys.readouterr().err
+
+
+def test_cli_missing_file_errors(tmp_path, monkeypatch, capsys):
+    no_prompts(monkeypatch)
+    assert cli.main(["decrypt", str(tmp_path / "nope.env")]) == 1
+    assert cli.main(["encrypt", str(tmp_path / "nope.env")]) == 1
+    assert "does not exist" in capsys.readouterr().err

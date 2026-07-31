@@ -48,6 +48,29 @@ Details:
 - Prompts read/write `/dev/tty`, so they work even when stdio is piped. Passphrase
   input is hidden; variable values are echoed.
 
+## CLI
+
+The package installs a `secenv` command (`uvx --from git+https://github.com/rk012/secenv secenv ...` also works without installing):
+
+```sh
+secenv encrypt [path]   # encrypt a plaintext .env in place (default: ./.env)
+secenv decrypt [path]   # decrypt and dump contents to stdout
+```
+
+`encrypt` prompts for a new passphrase (entered twice) and refuses files that are
+already encrypted. It applies the same semantics as automatic migration: values are
+parsed with full dotenv rules (including `${VAR}` interpolation) and re-serialized,
+so comments are not preserved. `decrypt` prints the stored dotenv payload — redirect
+to a file if you need to edit and re-encrypt:
+
+```sh
+secenv decrypt > .env   # careful: plaintext on disk again
+# edit...
+secenv encrypt
+```
+
+Both honor `SECENV_PASSPHRASE`. Errors go to stderr with exit code 1.
+
 ## Non-interactive use
 
 Set `SECENV_PASSPHRASE` to skip the passphrase prompt (e.g. under `nohup`, cron, or

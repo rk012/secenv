@@ -10,6 +10,9 @@ dependencies = [
     "python-dotenv>=1.0",
 ]
 
+[project.scripts]
+secenv = "secenv.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
